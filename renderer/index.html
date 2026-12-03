@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src data:; img-src data:; media-src file:; script-src 'self'">
+<title>Pixel Visualizer</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="layout-pill no-track">
+  <div id="toolbar" class="hit">
+    <button data-mode="bars">BARS</button>
+    <button data-mode="ring">RING</button>
+    <button data-mode="wave">WAVE</button>
+    <button data-mode="particles">PART</button>
+    <button id="btn-theme" title="Тема (T)">◐</button>
+    <button id="btn-layout" title="Вигляд (L)">▣</button>
+  </div>
+
+  <div id="panel" class="hit">
+    <canvas id="viz"></canvas>
+    <div id="tag">SYS_OUT // LIVE <i id="tag-mode">BARS</i></div>
+    <div id="block">
+      <canvas id="cover" width="28" height="28"></canvas>
+      <div id="meta">
+        <span id="src" class="src">SYS</span>
+        <div id="title">SYSTEM AUDIO</div>
+        <div id="sub"><span id="artist"></span><span id="db">—</span></div>
+      </div>
+      <div id="controls">
+        <button class="btn" data-act="shuffle" data-i="shuffle" title="Перемішувати"></button>
+        <button class="btn" data-act="prev" data-i="prev" title="Попередній"></button>
+        <button class="btn big" data-act="toggle" data-i="play" title="Грати / пауза (пробіл)"></button>
+        <button class="btn" data-act="next" data-i="next" title="Наступний"></button>
+        <button class="btn" data-act="repeat" data-i="repeat" title="Повтор"></button>
+        <button class="btn list" data-act="list" data-i="list" title="Плейлист"></button>
+      </div>
+      <div id="progress"><i id="prog-fill"></i><b id="prog-knob"></b></div>
+      <div id="time"><span id="t-cur">0:00</span><span id="t-end">0:00</span></div>
+      <div id="vol" title="Гучність (коліщатко миші)"></div>
+    </div>
+  </div>
+
+  <div id="playlist" class="hit">
+    <div id="crumbs"></div>
+    <div id="rows"></div>
+    <div id="pl-foot">
+      <span id="pl-info"></span>
+      <div class="ctrls">
+        <button class="txt" data-act="playall" title="Грати всю папку з підпапками">▶ ВСЕ</button>
+        <button class="btn" data-act="shuffle" data-i="shuffle" title="Перемішувати"></button>
+        <button class="btn" data-act="repeat" data-i="repeat" title="Повтор"></button>
+        <button class="btn" data-act="folder" data-i="folder" title="Інша папка з музикою"></button>
+      </div>
+    </div>
+  </div>
+
+  <audio id="player" preload="auto"></audio>
+
+  <script src="themes.js"></script>
+  <script src="beat.js"></script>
+  <script src="queue.js"></script>
+  <script src="audio.js"></script>
+  <script src="draw.js"></script>
+  <script src="icons.js"></script>
+  <script src="cover.js"></script>
+  <script src="player.js"></script>
+  <script src="playlist.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
