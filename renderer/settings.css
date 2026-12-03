@@ -1,0 +1,70 @@
+/* Settings window, concept A: tabs on the left, live controls on the right.
+   Ukrainian text uses Pixelify Sans first: Silkscreen has no Cyrillic and mixed glyphs read badly. */
+:root { --ui: 'Pixelify Sans', 'Silkscreen', monospace; --lat: 'Silkscreen', 'Pixelify Sans', monospace; --mono: 'JetBrains Mono', monospace; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; user-select: none; }
+body { background: var(--void); color: var(--text); font: 400 12px var(--mono);
+       border: 3px solid var(--accent); box-shadow: 0 0 0 3px var(--void) inset; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+#bar { position: absolute; left: 0; right: 0; top: 0; height: 34px; display: flex; align-items: center; justify-content: space-between;
+       padding: 0 10px 0 12px; background: var(--accent); color: var(--void); font: 700 13px var(--ui); -webkit-app-region: drag; }
+#close { -webkit-app-region: no-drag; width: 22px; height: 22px; display: grid; place-items: center; background: var(--void); color: var(--chip); font-size: 11px; }
+#close:hover { color: var(--text); }
+
+#tabs { position: absolute; left: 0; top: 34px; bottom: 0; width: 150px; border-right: 2px dashed var(--dim); padding: 12px 8px; display: flex; flex-direction: column; gap: 4px; }
+#tabs button { text-align: left; font: 700 12px var(--ui); color: var(--chip); padding: 8px 10px; }
+#tabs button:hover { color: var(--text); }
+#tabs button.on { background: var(--accent2); color: var(--text); }
+#tabs button.on::before { content: '▸ '; color: var(--peak); }
+
+#page { position: absolute; left: 150px; right: 0; top: 34px; bottom: 44px; padding: 14px 20px; overflow-y: auto; }
+#page::-webkit-scrollbar { width: 6px; } #page::-webkit-scrollbar-thumb { background: var(--accent2); }
+.h { font: 700 12px var(--ui); color: var(--peak); border-bottom: 2px dashed var(--dim); padding-bottom: 5px; margin: 6px 0 8px; }
+.h:not(:first-child) { margin-top: 16px; }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; color: var(--text); }
+.opt small { display: block; color: var(--sub); font-size: 10px; }
+.opt .path { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--sub); font-size: 10px; }
+
+.seg { display: flex; gap: 3px; flex: none; }
+.seg button, .b { white-space: nowrap; font: 700 10px var(--lat); padding: 4px 7px; border: 2px solid var(--accent2); color: var(--chip); background: var(--void); }
+.seg button.ua, .b.ua { font: 700 11px var(--ui); padding: 3px 7px; }
+.seg button:hover, .b:hover { border-color: var(--accent); }
+.seg button.on, .b.main { background: var(--accent); border-color: var(--accent); color: var(--void); }
+
+.tog { width: 44px; height: 18px; border: 2px solid var(--accent2); background: var(--void); position: relative; flex: none; }
+.tog i { position: absolute; top: 2px; left: 2px; width: 16px; height: 10px; background: var(--dim); }
+.tog.on { border-color: var(--accent); } .tog.on i { left: 22px; background: var(--accent); }
+
+.sl { display: flex; align-items: center; gap: 10px; flex: none; }
+.sl .steps { display: flex; gap: 2px; cursor: pointer; }
+.sl .steps i { width: 10px; height: 14px; background: var(--accent); }
+.sl .steps i.off { background: var(--void); box-shadow: inset 0 0 0 1px var(--dim); }
+.sl .steps i:hover { outline: 1px solid var(--peak); }
+.sl b { font: 700 10px var(--lat); color: var(--peak); width: 42px; text-align: right; }
+
+footer { position: absolute; left: 150px; right: 0; bottom: 0; height: 44px; border-top: 2px dashed var(--dim);
+         display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
+#hint { color: var(--sub); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 10px; }
+#foot-btns { display: flex; gap: 6px; }
+
+/* colors */
+.sw { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
+.sw button { display: flex; align-items: center; gap: 8px; font: 400 11px var(--mono); color: var(--text); text-align: left; }
+.sw button i, .ramp button { width: 26px; height: 20px; border: 2px solid var(--text); box-shadow: 0 0 0 2px var(--void); flex: none; }
+.sw button small { color: var(--sub); font-size: 10px; margin-left: auto; }
+.sw button.sel i, .ramp button.sel { outline: 2px solid var(--peak); outline-offset: 2px; }
+.ramp { display: flex; gap: 6px; margin-top: 4px; }
+.ramp button { flex: 1; height: 22px; }
+#preview { display: block; width: 100%; height: 64px; margin-top: 12px; border: 2px solid var(--dim); image-rendering: pixelated; }
+
+#picker { position: absolute; z-index: 10; width: 200px; padding: 10px; background: var(--void); border: 3px solid var(--peak); }
+#picker[hidden] { display: none; }
+#picker canvas { display: block; cursor: crosshair; }
+#hue { margin-top: 8px; }
+#hex { margin-top: 8px; width: 100%; font: 700 11px var(--mono); color: var(--text); background: var(--void); border: 2px solid var(--accent2); padding: 3px 6px; outline: none; }
+#hex:focus { border-color: var(--accent); }
+
+/* keys */
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; }
+.keys kbd { font: 700 10px var(--lat); color: var(--void); background: var(--chip); padding: 2px 6px; justify-self: start; }

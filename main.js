@@ -3,35 +3,17 @@ const path = require('path');
 const fs = require('fs');
 const music = require('./music');
 
-const MODES = { bars: 'Бари', ring: 'Коло', wave: 'Хвиля', particles: 'Частинки' };
-const LAYOUTS = { pill: 'Pill', orb: 'Orb', card: 'Card', strip: 'Strip' };
-const THEMES = { wallpaper: 'Обої', neon: 'Neon', mono: 'Mono', acid: 'Acid' };
-const REPEATS = { off: 'Без повтору', all: 'Повтор папки', one: 'Повтор треку' };
-
-const DEFAULTS = {
-  mode: 'bars', layout: 'pill', theme: 'wallpaper',
-  alwaysOnTop: true, clickThrough: false, positions: {},
-  musicRoot: null, browseDir: null, playlistOpen: false,
-  volume: 0.8, shuffle: false, repeat: 'all',
-};
+const schema = require('./settings-schema');
+const { MODES, LAYOUTS, THEMES, REPEATS } = schema;
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
 function loadSettings() {
-  let s;
-  try {
-    const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
-    s = { ...DEFAULTS, ...saved, positions: { ...saved.positions } };
-  } catch (e) {
-    if (e.code !== 'ENOENT') console.error('settings read failed, using defaults:', e.message);
-    s = { ...DEFAULTS, positions: {} };
-  }
-  // drop unknown values from a hand-edited or older file
-  if (!MODES[s.mode]) s.mode = DEFAULTS.mode;
-  if (!LAYOUTS[s.layout]) s.layout = DEFAULTS.layout;
-  if (!THEMES[s.theme]) s.theme = DEFAULTS.theme;
-  if (!REPEATS[s.repeat]) s.repeat = DEFAULTS.repeat;
-  if (!(s.volume >= 0 && s.volume <= 1)) s.volume = DEFAULTS.volume;
+  let saved = null;
+  try { saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); }
+  catch (e) { if (e.code !== 'ENOENT') console.error('settings read failed, using defaults:', e.message); }
+  // drops unknown values from a hand-edited or older file
+  const s = schema.normalize(saved);
   if (!s.musicRoot || !fs.existsSync(s.musicRoot)) {
     const desktopMusic = path.join(app.getPath('desktop'), 'музика');
     s.musicRoot = fs.existsSync(desktopMusic) ? desktopMusic : null;
@@ -40,8 +22,7 @@ function loadSettings() {
   if (s.browseDir && (!music.isInside(s.musicRoot, s.browseDir) || !fs.existsSync(s.browseDir))) s.browseDir = null;
   return s;
 }
-
-let settings, win, tray, dragTimer = null, playerPlaying = false;
+let settings, win, settingsWin = null, tray, dragTimer = null, playerPlaying = false;
 
 function saveSettings() {
   try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); }
@@ -52,19 +33,22 @@ function saveSettings() {
 // "base" = the widget itself; an open playlist grows the window up (pill/strip) or right (card/orb)
 const PL_UP = 440, PL_SIDE = 350;
 
+// sizes are in CSS pixels at 100%; the "scale" setting zooms the page and the window together
 function layoutSize(layout) {
-  const wa = screen.getPrimaryDisplay().workArea;
+  const wa = screen.getPrimaryDisplay().workArea, k = settings.scale;
   switch (layout) {
-    case 'orb': return { width: 380, height: 380 };
-    case 'card': return { width: 330, height: 490 };
-    case 'strip': return { width: Math.round(wa.width * 0.68), height: 160 };
-    default: return { width: 580, height: 160 };
+    case 'orb': return { width: Math.round(380 * k), height: Math.round(380 * k) };
+    case 'card': return { width: Math.round(330 * k), height: Math.round(490 * k) };
+    // the strip keeps its share of the screen; only its height follows the scale
+    case 'strip': return { width: Math.round(wa.width * 0.68), height: Math.round(160 * k) };
+    default: return { width: Math.round(580 * k), height: Math.round(160 * k) };
   }
 }
 
 function playlistExtra(layout) {
   if (!settings.playlistOpen) return { dx: 0, dy: 0, w: 0, h: 0 };
-  return layout === 'pill' || layout === 'strip' ? { dx: 0, dy: -PL_UP, w: 0, h: PL_UP } : { dx: 0, dy: 0, w: PL_SIDE, h: 0 };
+  const up = Math.round(PL_UP * settings.scale), side = Math.round(PL_SIDE * settings.scale);
+  return layout === 'pill' || layout === 'strip' ? { dx: 0, dy: -up, w: 0, h: up } : { dx: 0, dy: 0, w: side, h: 0 };
 }
 
 function defaultPosition(layout, { width, height }) {
@@ -92,6 +76,7 @@ function windowBounds() {
 }
 
 function applyLayout() {
+  win.webContents.setZoomFactor(settings.scale);
   win.setResizable(true);
   win.setBounds(windowBounds());
   win.setResizable(false);
@@ -110,33 +95,37 @@ function applyWindowFlags() {
 }
 
 // ---------- settings updates ----------
+const loginArgs = () => ({ path: process.execPath, args: [app.getAppPath()] });
+const openAtLogin = () => app.getLoginItemSettings(loginArgs()).openAtLogin;
+
+// both windows get the same view; openAtLogin lives in Windows, not in the file
 function broadcast() {
-  if (win && !win.isDestroyed()) win.webContents.send('settings', settings);
+  const view = { ...settings, openAtLogin: openAtLogin(), defaults: schema.DEFAULTS, ranges: schema.RANGES };
+  for (const w of [win, settingsWin]) if (w && !w.isDestroyed()) w.webContents.send('settings', view);
   buildTrayMenu();
 }
 
 function update(patch) {
-  const geometryChanged = ('layout' in patch && patch.layout !== settings.layout) ||
-    ('playlistOpen' in patch && patch.playlistOpen !== settings.playlistOpen);
+  const geometryChanged = ['layout', 'playlistOpen', 'scale'].some(k => k in patch && patch[k] !== settings[k]);
   settings = { ...settings, ...patch };
+  // the custom theme can be removed while it is selected
+  if (settings.theme === 'custom' && !settings.customTheme) settings.theme = schema.DEFAULTS.theme;
   if (geometryChanged) applyLayout();
   if ('alwaysOnTop' in patch || 'clickThrough' in patch) applyWindowFlags();
   saveSettings();
   broadcast();
 }
 
-// only accept known keys/values from the renderer
+function resetPosition() {
+  delete settings.positions[settings.layout];
+  applyLayout(); saveSettings();
+}
+
+// only accept known keys/values from the renderers; paths go through the music root check
 function cleanPatch(patch) {
-  const clean = {};
-  if (!patch || typeof patch !== 'object') return clean;
-  if (MODES[patch.mode]) clean.mode = patch.mode;
-  if (LAYOUTS[patch.layout]) clean.layout = patch.layout;
-  if (THEMES[patch.theme]) clean.theme = patch.theme;
-  if (REPEATS[patch.repeat]) clean.repeat = patch.repeat;
-  if (typeof patch.shuffle === 'boolean') clean.shuffle = patch.shuffle;
-  if (typeof patch.playlistOpen === 'boolean') clean.playlistOpen = patch.playlistOpen;
-  if (typeof patch.volume === 'number' && patch.volume >= 0 && patch.volume <= 1) clean.volume = patch.volume;
-  if (patch.browseDir === null || music.isInside(settings.musicRoot, patch.browseDir)) clean.browseDir = patch.browseDir;
+  const clean = schema.cleanPatch(patch);
+  if (patch && 'browseDir' in patch && (patch.browseDir === null || music.isInside(settings.musicRoot, patch.browseDir))) clean.browseDir = patch.browseDir;
+  if (clean.theme === 'custom' && !(clean.customTheme || settings.customTheme)) delete clean.theme;
   return clean;
 }
 
@@ -168,9 +157,10 @@ async function chooseMusicRoot() {
 }
 
 function buildMenu() {
-  const login = app.getLoginItemSettings({ path: process.execPath, args: [app.getAppPath()] });
+  const themes = Object.fromEntries(Object.entries(THEMES).filter(([id]) => id !== 'custom' || settings.customTheme));
   return Menu.buildFromTemplate([
     { label: 'Pixel Visualizer', enabled: false },
+    { label: 'Налаштування…', click: openSettings },
     { type: 'separator' },
     {
       label: 'Плеєр', submenu: [
@@ -187,20 +177,12 @@ function buildMenu() {
     },
     { label: 'Режим', submenu: radioMenu(MODES, 'mode') },
     { label: 'Вигляд', submenu: radioMenu(LAYOUTS, 'layout') },
-    { label: 'Тема', submenu: radioMenu(THEMES, 'theme') },
+    { label: 'Тема', submenu: radioMenu(themes, 'theme') },
     { type: 'separator' },
     { label: 'Поверх усіх вікон', type: 'checkbox', checked: settings.alwaysOnTop, click: m => update({ alwaysOnTop: m.checked }) },
     { label: 'Пропускати кліки (не чіпається мишкою)', type: 'checkbox', checked: settings.clickThrough, click: m => update({ clickThrough: m.checked }) },
-    {
-      label: 'Запуск з Windows', type: 'checkbox', checked: login.openAtLogin,
-      click: m => { app.setLoginItemSettings({ openAtLogin: m.checked, path: process.execPath, args: [app.getAppPath()] }); buildTrayMenu(); },
-    },
-    {
-      label: 'Скинути позицію', click: () => {
-        delete settings.positions[settings.layout];
-        applyLayout(); saveSettings();
-      },
-    },
+    { label: 'Запуск з Windows', type: 'checkbox', checked: openAtLogin(), click: m => setOpenAtLogin(m.checked) },
+    { label: 'Скинути позицію', click: resetPosition },
     { type: 'separator' },
     { label: win.isVisible() ? 'Сховати' : 'Показати', click: () => { win.isVisible() ? win.hide() : win.showInactive(); buildTrayMenu(); } },
     { label: 'Вийти', click: () => app.quit() },
@@ -228,8 +210,30 @@ function createWindow() {
   applyWindowFlags();
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.showInactive());
-  win.webContents.on('did-finish-load', () => win.webContents.send('settings', settings));
+  win.webContents.on('did-finish-load', () => { win.webContents.setZoomFactor(settings.scale); broadcast(); });
   win.on('moved', rememberPosition);
+}
+
+function setOpenAtLogin(on) {
+  app.setLoginItemSettings({ openAtLogin: on, ...loginArgs() });
+  broadcast();
+}
+
+// one settings window; opening it again just brings it forward
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
+  settingsWin = new BrowserWindow({
+    width: 680, height: 500, frame: false, resizable: false, maximizable: false, fullscreenable: false,
+    show: false, backgroundColor: '#100709', title: 'Налаштування — Pixel Visualizer',
+    icon: path.join(__dirname, 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  // the widget floats on top, so the settings window has to as well or it can end up underneath
+  settingsWin.setAlwaysOnTop(true, 'floating');
+  settingsWin.loadFile(path.join(__dirname, 'renderer', 'settings.html'));
+  settingsWin.webContents.on('did-finish-load', broadcast);
+  settingsWin.once('ready-to-show', () => settingsWin.show());
+  settingsWin.on('closed', () => { settingsWin = null; });
 }
 
 function setupIpc() {
@@ -259,6 +263,10 @@ function setupIpc() {
     rememberPosition();
   });
   ipcMain.on('menu', () => buildMenu().popup({ window: win }));
+  ipcMain.on('open-settings', openSettings);
+  ipcMain.on('close-settings', () => settingsWin?.close());
+  ipcMain.on('reset-position', resetPosition);
+  ipcMain.on('set-login', (_, on) => setOpenAtLogin(!!on));
 
   ipcMain.on('player-playing', (_, playing) => {
     playerPlaying = !!playing;

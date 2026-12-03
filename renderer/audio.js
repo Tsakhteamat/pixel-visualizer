@@ -11,6 +11,8 @@ const audio = {
   ready: false,                    // the active source is connected
   source: 'system',                // 'system' | 'player'
   error: null,                     // system capture problem, shown only while system is the source
+  // user settings: band gain, kick pulse height, 0..1 how slowly bars fall back
+  config: { gain: 1, kick: 1, smoothing: 0.5 },
 };
 
 (() => {
@@ -114,10 +116,11 @@ const audio = {
       frameMax = Math.max(frameMax, raw[b]);
     }
     bandPeak = Math.max(frameMax, bandPeak * 0.997, 0.35);
+    const release = 0.06 + 0.24 * (1 - audio.config.smoothing); // 0.5 -> 0.18, the old fixed value
     for (let b = 0; b < BANDS; b++) {
-      const v = Math.min(1, raw[b] / bandPeak);
+      const v = Math.min(1, raw[b] / bandPeak * audio.config.gain);
       const cur = audio.bands[b];
-      audio.bands[b] = cur + (v - cur) * (v > cur ? 0.6 : 0.18); // fast attack, slow release
+      audio.bands[b] = cur + (v - cur) * (v > cur ? 0.6 : release); // fast attack, slow release
     }
 
     // waveform: downsample + auto-gain
@@ -136,7 +139,7 @@ const audio = {
     let bassRaw = 0;
     for (let i = bassBins[0]; i < bassBins[1]; i++) bassRaw += bassFreq[i];
     bassRaw /= (bassBins[1] - bassBins[0]) * 255;
-    if (detectKick(bassRaw, now)) audio.kick = 1;
+    if (detectKick(bassRaw, now)) audio.kick = audio.config.kick;
     bassPeak = Math.max(bassRaw, bassPeak * Math.exp(-dt / 4000), 0.3);
     const b = Math.min(1, bassRaw / bassPeak);
     audio.bass += (b - audio.bass) * (b > audio.bass ? 0.7 : 0.25);

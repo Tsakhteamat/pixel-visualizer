@@ -7,6 +7,12 @@ contextBridge.exposeInMainWorld('viz', {
   dragStart: () => ipcRenderer.send('drag-start'),
   dragEnd: () => ipcRenderer.send('drag-end'),
   menu: () => ipcRenderer.send('menu'),
+  openSettings: () => ipcRenderer.send('open-settings'),
+
+  // settings window
+  closeSettings: () => ipcRenderer.send('close-settings'),
+  resetPosition: () => ipcRenderer.send('reset-position'),
+  setLogin: on => ipcRenderer.send('set-login', on),
 
   // player
   onPlayerCmd: cb => ipcRenderer.on('player-cmd', (_, action) => cb(action)),

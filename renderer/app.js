@@ -1,7 +1,8 @@
 const MODE_ORDER = ['bars', 'ring', 'wave', 'particles'];
 const LAYOUT_ORDER = ['pill', 'orb', 'card', 'strip'];
 const LAYOUT_CLASSES = LAYOUT_ORDER.map(l => 'layout-' + l);
-const THEME_ORDER = Object.keys(THEMES);
+const themeOrder = () => Object.keys(THEMES).concat(settings.customTheme ? ['custom'] : []);
+const BAR_GEOMETRY = { thin: { stride: 2, w: 1 }, normal: { stride: 3, w: 2 }, wide: { stride: 5, w: 4 } };
 const REPEAT_ORDER = ['all', 'one', 'off'];
 const PIXEL_SCALE = { pill: 3, orb: 2, card: 3, strip: 3 };
 const COVER_PIXELS = { pill: 28, orb: 16, card: 22, strip: 24 };
@@ -24,8 +25,12 @@ const cycle = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
 function applySettings(s) {
   const prev = settings;
   settings = s;
-  theme = THEMES[s.theme] || THEMES.wallpaper;
+  theme = resolveTheme(s);
   for (const [k, v] of Object.entries(theme)) if (typeof v === 'string') document.documentElement.style.setProperty('--' + k, v);
+  audio.config.gain = s.sensitivity;
+  audio.config.kick = s.kick;
+  audio.config.smoothing = s.smoothing;
+  Draw.config.bar = BAR_GEOMETRY[s.barWidth] || BAR_GEOMETRY.normal;
   body.classList.remove(...LAYOUT_CLASSES);
   body.classList.add('layout-' + s.layout);
   body.classList.toggle('pl-open', !!s.playlistOpen);
@@ -50,8 +55,15 @@ function applySettings(s) {
   requestAnimationFrame(sizeCanvas);
 }
 
+// panel transparency is a setting, so the panel color is the theme background at that opacity
+function resolveTheme(s) {
+  const base = s.theme === 'custom' && s.customTheme ? s.customTheme : THEMES[s.theme] || THEMES.wallpaper;
+  const n = parseInt(base.void.slice(1), 16);
+  return { ...base, panel: `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${s.opacity ?? 0.8})` };
+}
+
 function sizeCanvas() {
-  const scale = PIXEL_SCALE[settings.layout] || 3;
+  const scale = Math.max(1, (PIXEL_SCALE[settings.layout] || 3) + (settings.pixel || 0));
   const w = Math.max(1, Math.round(vizCanvas.offsetWidth / scale)), h = Math.max(1, Math.round(vizCanvas.offsetHeight / scale));
   if (vizCanvas.width !== w || vizCanvas.height !== h) { vizCanvas.width = w; vizCanvas.height = h; }
 }
@@ -164,8 +176,9 @@ $('toolbar').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.mode) window.viz.update({ mode: b.dataset.mode });
-  else if (b.id === 'btn-theme') window.viz.update({ theme: cycle(THEME_ORDER, settings.theme) });
+  else if (b.id === 'btn-theme') window.viz.update({ theme: cycle(themeOrder(), settings.theme) });
   else if (b.id === 'btn-layout') window.viz.update({ layout: cycle(LAYOUT_ORDER, settings.layout) });
+  else if (b.id === 'btn-settings') window.viz.openSettings();
 });
 
 document.addEventListener('keydown', e => {
@@ -174,14 +187,20 @@ document.addEventListener('keydown', e => {
   else if (e.key === ' ') { e.preventDefault(); act('toggle'); }
   else if (e.key === 'ArrowRight') Player.seekBy(5);
   else if (e.key === 'ArrowLeft') Player.seekBy(-5);
-  else if (e.key.toLowerCase() === 't') window.viz.update({ theme: cycle(THEME_ORDER, settings.theme) });
-  else if (e.key.toLowerCase() === 'l') window.viz.update({ layout: cycle(LAYOUT_ORDER, settings.layout) });
-  else if (e.key.toLowerCase() === 'p') act('list');
+  // e.code, not e.key: the shortcuts must also work with the Ukrainian layout on
+  else if (e.code === 'KeyT') window.viz.update({ theme: cycle(themeOrder(), settings.theme) });
+  else if (e.code === 'KeyL') window.viz.update({ layout: cycle(LAYOUT_ORDER, settings.layout) });
+  else if (e.code === 'KeyP') act('list');
+  else if (e.code === 'KeyS') window.viz.openSettings();
 });
 
 // ---------- main loop ----------
-let lastText = 0, spin = 0, shownError = null, lastSource = audio.source;
+let lastText = 0, spin = 0, shownError = null, lastSource = audio.source, lastFrame = 0;
 function frame(t) {
+  requestAnimationFrame(frame);
+  // FPS cap: skip display refreshes until a frame is due (2 ms slack for rAF jitter)
+  if (settings.fps && t - lastFrame < 1000 / settings.fps - 2) return;
+  lastFrame = t;
   audio.tick(t);
   const w = vizCanvas.width, h = vizCanvas.height;
   Draw.draw(vctx, w, h, settings.mode, settings.layout, theme, t);
@@ -213,7 +232,6 @@ function frame(t) {
       if (el) { el.textContent = shownError || ''; el.style.display = shownError ? 'block' : 'none'; }
     }
   }
-  requestAnimationFrame(frame);
 }
 
 window.viz.onSettings(applySettings);

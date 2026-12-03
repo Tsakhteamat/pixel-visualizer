@@ -1,6 +1,7 @@
 // Pixel renderers. Everything is drawn into a low-res canvas that CSS scales up
 // with image-rendering: pixelated, so every "pixel" here is a chunky square on screen.
 const Draw = (() => {
+  const config = { bar: { stride: 3, w: 2 } }; // bar spacing / width in canvas pixels, set from settings
   const peaks = new Float32Array(2048); // one per bar; strip on a wide screen has ~700 bars
   const particles = Array.from({ length: 150 }, () => ({
     a: Math.random() * Math.PI * 2, r: 0.15 + Math.random() * 0.85,
@@ -39,16 +40,16 @@ const Draw = (() => {
   // ---------- BARS ----------
   function bars(x, w, h, layout, T) {
     if (layout === 'orb') return radial(x, w, h, layout, T, { n: 72, thick: 2, maxLen: w * 0.17 });
-    const n = Math.floor(w / 3);
+    const { stride: S, w: BW } = config.bar, n = Math.floor(w / S);
     if (layout === 'strip') {
       // mirrored left/right, rising from the bottom, block segments
       for (let i = 0; i < n; i++) {
         const k = i < n / 2 ? i : n - 1 - i;
         const v = bandAt(k / (n / 2));
         const bh = Math.round(v * h * 0.92);
-        for (let y = 0; y < bh; y += 2) { x.fillStyle = rampColor(T, y / (h * 0.92)); x.fillRect(i * 3, h - 1 - y, 2, 1); }
+        for (let y = 0; y < bh; y += 2) { x.fillStyle = rampColor(T, y / (h * 0.92)); x.fillRect(i * S, h - 1 - y, BW, 1); }
         peaks[i] = Math.max(peaks[i] - 0.35, bh);
-        x.fillStyle = T.peak; x.fillRect(i * 3, Math.round(h - 2 - peaks[i]), 2, 1);
+        x.fillStyle = T.peak; x.fillRect(i * S, Math.round(h - 2 - peaks[i]), BW, 1);
       }
       return;
     }
@@ -59,13 +60,13 @@ const Draw = (() => {
       const bh = Math.max(1, Math.round(v * maxH));
       for (let y = 0; y < bh; y++) {
         x.fillStyle = rampColor(T, y / maxH);
-        x.fillRect(i * 3, mid - 1 - y, 2, 1);
-        x.fillRect(i * 3, mid + y, 2, 1);
+        x.fillRect(i * S, mid - 1 - y, BW, 1);
+        x.fillRect(i * S, mid + y, BW, 1);
       }
       peaks[i] = Math.max(peaks[i] - 0.25, bh);
       x.fillStyle = T.peak;
-      x.fillRect(i * 3, Math.round(mid - 2 - peaks[i]), 2, 1);
-      x.fillRect(i * 3, Math.round(mid + 1 + peaks[i]), 2, 1);
+      x.fillRect(i * S, Math.round(mid - 2 - peaks[i]), BW, 1);
+      x.fillRect(i * S, Math.round(mid + 1 + peaks[i]), BW, 1);
     }
   }
 
@@ -200,5 +201,5 @@ const Draw = (() => {
     }
   }
 
-  return { draw, cover, progressArc };
+  return { draw, cover, progressArc, config };
 })();

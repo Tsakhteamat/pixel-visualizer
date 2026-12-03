@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src data:; img-src data:; script-src 'self'">
+<title>Налаштування — Pixel Visualizer</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <div id="bar"><span>⚙ НАЛАШТУВАННЯ</span><button id="close" title="Закрити (Esc)">✕</button></div>
+  <nav id="tabs">
+    <button data-tab="general">ЗАГАЛЬНЕ</button>
+    <button data-tab="visual">ВІЗУАЛ</button>
+    <button data-tab="sound">ЗВУК</button>
+    <button data-tab="colors">КОЛЬОРИ</button>
+    <button data-tab="player">ПЛЕЄР</button>
+    <button data-tab="keys">КЛАВІШІ</button>
+  </nav>
+  <main id="page"></main>
+  <footer><span id="hint"></span><span id="foot-btns"></span></footer>
+  <div id="picker" hidden>
+    <canvas id="sv" width="180" height="110"></canvas>
+    <canvas id="hue" width="180" height="12"></canvas>
+    <input id="hex" maxlength="7" spellcheck="false">
+  </div>
+  <script src="themes.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>
