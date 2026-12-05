@@ -88,7 +88,9 @@ const TABS = {
     render: () => [
       heading('РЕЖИМ І ВИГЛЯД'),
       opt('Режим', seg('mode', [['bars', 'BARS'], ['ring', 'RING'], ['wave', 'WAVE'], ['particles', 'PART']])),
-      opt('Вигляд', seg('layout', [['pill', 'PILL'], ['orb', 'ORB'], ['card', 'CARD'], ['strip', 'STRIP']])),
+      opt('Скін', seg('skin', S.skins.map(k => [k.id, k.name.toUpperCase()]))),
+      // layouts belong to the skin, so the list comes from its skin.json
+      opt('Вигляд', seg('layout', Object.keys(S.skinInfo.formats.widget.layouts).map(l => [l, l.toUpperCase()]))),
       opt('Тема', seg('theme', [...Object.entries(BASE_NAMES), ...(S.customTheme ? [['custom', 'СВОЯ']] : [])])),
       heading('ВІДЖЕТ'),
       opt('Масштаб', steps('scale', pct)),

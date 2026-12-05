@@ -1,59 +1,108 @@
 const MODE_ORDER = ['bars', 'ring', 'wave', 'particles'];
-const LAYOUT_ORDER = ['pill', 'orb', 'card', 'strip'];
-const LAYOUT_CLASSES = LAYOUT_ORDER.map(l => 'layout-' + l);
 const themeOrder = () => Object.keys(THEMES).concat(settings.customTheme ? ['custom'] : []);
-const BAR_GEOMETRY = { thin: { stride: 2, w: 1 }, normal: { stride: 3, w: 2 }, wide: { stride: 5, w: 4 } };
+const layoutOrder = () => Object.keys(settings.skinInfo?.formats.widget.layouts || { pill: 1 });
+// thin / wide override the skin's own bar size (that one is "normal")
+const BAR_GEOMETRY = { thin: { stride: 2, w: 1 }, wide: { stride: 5, w: 4 } };
 const REPEAT_ORDER = ['all', 'one', 'off'];
-const PIXEL_SCALE = { pill: 3, orb: 2, card: 3, strip: 3 };
 const COVER_PIXELS = { pill: 28, orb: 16, card: 22, strip: 24 };
 const MODE_TAG = { bars: 'BARS', ring: 'RING', wave: 'WAVE', particles: 'PART' };
 const VOL_STEPS = 8;
+// theme palette key -> the CSS variable skins use (docs/skins.md)
+const THEME_VARS = { void: 'c-bg', panel: 'c-panel', accent: 'c-accent', accent2: 'c-accent-2', text: 'c-text',
+  sub: 'c-sub', chip: 'c-chip', peak: 'viz-peak', dim: 'viz-dim' };
 
 const $ = id => document.getElementById(id);
-const body = document.body;
+const root = document.body; // data-part="root"
 const vizCanvas = $('viz'), vctx = vizCanvas.getContext('2d');
 const coverCanvas = $('cover');
+const skinLink = $('skin-css');
 
 let settings = { mode: 'bars', layout: 'pill', theme: 'wallpaper', volume: 0.8, shuffle: false, repeat: 'all' };
-let theme = THEMES.wallpaper;
+let theme = { ...THEMES.wallpaper };
+let vizPixel = 3;
 const Settings = { get: () => settings }; // read by playlist.js
 
 const fmt = s => (s > 0 && isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
 const cycle = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
+const flag = (el, name, on) => el.toggleAttribute(name, !!on);
+
+// ---------- skin ----------
+let skinReady = null;
+function loadSkin(href) {
+  if (skinLink.getAttribute('href') === href) return skinReady;
+  skinReady = new Promise(done => {
+    skinLink.onload = done;
+    // a broken user skin must not keep the widget hidden forever
+    skinLink.onerror = () => { console.warn('skin css failed:', href); done(); };
+  });
+  skinLink.setAttribute('href', href);
+  return skinReady;
+}
+
+// any CSS color -> #rrggbb, because the renderers add alpha as a hex suffix
+const colorProbe = document.createElement('canvas').getContext('2d');
+function toHex(c, fallback) {
+  colorProbe.fillStyle = '#000';
+  colorProbe.fillStyle = c || fallback;
+  const v = colorProbe.fillStyle;
+  if (v.startsWith('#')) return v;
+  const [r, g, b] = v.match(/[\d.]+/g).map(Number);
+  return '#' + [r, g, b].map(n => Math.round(n).toString(16).padStart(2, '0')).join('');
+}
+
+// the colors and sizes the renderers use, as the skin (plus the theme on top) set them
+function readSkinVars() {
+  const cs = getComputedStyle(root), v = name => cs.getPropertyValue('--' + name).trim();
+  const T = {};
+  for (const [k, name] of Object.entries(THEME_VARS)) T[k] = k === 'panel' ? v(name) : toHex(v(name), THEMES.wallpaper[k]);
+  T.ramp = [1, 2, 3, 4, 5].map(i => toHex(v('viz-ramp-' + i), THEMES.wallpaper.ramp[i - 1]));
+  theme = T;
+  const num = (name, def) => (Number.isFinite(parseFloat(v(name))) ? parseFloat(v(name)) : def);
+  vizPixel = num('viz-pixel', 3);
+  const w = Math.max(1, Math.round(num('viz-bar-width', 2))), gap = Math.max(0, Math.round(num('viz-bar-gap', 1)));
+  Draw.config.bar = BAR_GEOMETRY[settings.barWidth] || { stride: w + gap, w };
+}
 
 // ---------- settings -> UI ----------
 function applySettings(s) {
   const prev = settings;
   settings = s;
-  theme = resolveTheme(s);
-  for (const [k, v] of Object.entries(theme)) if (typeof v === 'string') document.documentElement.style.setProperty('--' + k, v);
+  const skinLoaded = loadSkin(s.skinInfo.css);
+  // the theme's palette goes over the skin's own colors; the panel gets the opacity setting
+  for (const [k, v] of Object.entries(resolveTheme(s))) {
+    if (k === 'ramp') v.forEach((c, i) => root.style.setProperty('--viz-ramp-' + (i + 1), c));
+    else if (THEME_VARS[k]) root.style.setProperty('--' + THEME_VARS[k], v);
+  }
   audio.config.gain = s.sensitivity;
   audio.config.kick = s.kick;
   audio.config.smoothing = s.smoothing;
-  Draw.config.bar = BAR_GEOMETRY[s.barWidth] || BAR_GEOMETRY.normal;
-  body.classList.remove(...LAYOUT_CLASSES);
-  body.classList.add('layout-' + s.layout);
-  body.classList.toggle('pl-open', !!s.playlistOpen);
-  document.querySelectorAll('#toolbar [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === s.mode));
+  root.dataset.layout = s.layout;
+  flag(root, 'data-playlist', s.playlistOpen);
+  document.querySelectorAll('[data-part="btn-mode"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === s.mode));
   $('tag-mode').textContent = MODE_TAG[s.mode];
 
-  coverCanvas.width = coverCanvas.height = COVER_PIXELS[s.layout];
+  coverCanvas.width = coverCanvas.height = COVER_PIXELS[s.layout] || 24;
   Player.setVolume(s.volume);
   Player.setShuffle(!!s.shuffle);
   Player.setRepeat(s.repeat);
-  document.querySelectorAll('[data-act="shuffle"]').forEach(b => b.classList.toggle('off', !s.shuffle));
+  document.querySelectorAll('[data-act="shuffle"]').forEach(b => flag(b, 'data-off', !s.shuffle));
   document.querySelectorAll('[data-act="repeat"]').forEach(b => {
     b.dataset.i = s.repeat === 'one' ? 'repeat1' : 'repeat';
-    b.classList.toggle('off', s.repeat === 'off');
+    flag(b, 'data-off', s.repeat === 'off');
   });
   renderVolume();
-  Icons.paintAll(theme);
 
   // (re)load the browser when it is first opened or the music root changed
   if (s.playlistOpen && (!Playlist.loaded || prev.musicRoot !== s.musicRoot)) Playlist.open(s.browseDir || s.musicRoot);
-  // wait a frame so the new layout CSS has sized the canvas
-  requestAnimationFrame(sizeCanvas);
+  skinLoaded.then(() => {
+    readSkinVars();
+    Icons.paintAll();
+    // wait a frame so the layout CSS has sized everything
+    requestAnimationFrame(() => { sizeCanvas(); reportHits(); });
+    if (!shown) { shown = true; window.viz.ready(); }
+  });
 }
+let shown = false;
 
 // panel transparency is a setting, so the panel color is the theme background at that opacity
 function resolveTheme(s) {
@@ -63,7 +112,7 @@ function resolveTheme(s) {
 }
 
 function sizeCanvas() {
-  const scale = Math.max(1, (PIXEL_SCALE[settings.layout] || 3) + (settings.pixel || 0));
+  const scale = Math.max(1, vizPixel + (settings.pixel || 0));
   const w = Math.max(1, Math.round(vizCanvas.offsetWidth / scale)), h = Math.max(1, Math.round(vizCanvas.offsetHeight / scale));
   if (vizCanvas.width !== w || vizCanvas.height !== h) { vizCanvas.width = w; vizCanvas.height = h; }
 }
@@ -78,16 +127,16 @@ function renderVolume() {
       return s;
     }));
   }
-  [...box.children].forEach((s, i) => s.classList.toggle('off', (i + 1) / VOL_STEPS > settings.volume + 0.001));
+  [...box.children].forEach((s, i) => flag(s, 'data-off', (i + 1) / VOL_STEPS > settings.volume + 0.001));
 }
 
 // ---------- player -> UI ----------
 function renderTrack() {
   const t = Player.track, m = Player.meta, fromPlayer = audio.source === 'player';
-  body.classList.toggle('no-track', !t);
-  const src = $('src');
-  src.textContent = fromPlayer ? '▶ PLAYER' : t ? 'II PAUSE' : 'SYS';
-  src.classList.toggle('sys', !fromPlayer);
+  flag(root, 'data-has-track', t);
+  flag(root, 'data-playing', Player.playing);
+  root.dataset.source = fromPlayer ? 'player' : 'system';
+  $('src').textContent = fromPlayer ? '▶ PLAYER' : t ? 'II PAUSE' : 'SYS';
   if (t) {
     $('title').textContent = m?.title || t.name.replace(/\.[^.]+$/, '');
     $('artist').textContent = [m?.artist, settings.layout === 'card' ? m?.year : null].filter(Boolean).join(' · ') || ' ';
@@ -98,7 +147,7 @@ function renderTrack() {
     Cover.setImage(null);
   }
   document.querySelectorAll('[data-act="toggle"]').forEach(b => { b.dataset.i = Player.playing ? 'pause' : 'play'; });
-  Icons.paintAll(theme);
+  Icons.paintAll();
   Playlist.markCurrent();
 }
 Player.onChange(renderTrack);
@@ -144,32 +193,37 @@ $('panel').addEventListener('wheel', e => {
 }, { passive: false });
 
 // ---------- input: hover / click-through, drag, menu, toolbar, keys ----------
+// The window ignores the mouse except over these rects; the backend watches the cursor and tells
+// us when it is over one. The toolbar only counts while it is shown.
 let hover = false, hoverOffTimer = null;
+function reportHits() {
+  const rects = [...document.querySelectorAll('.hit')]
+    .filter(el => hover || el.id !== 'toolbar')
+    .map(el => el.getBoundingClientRect())
+    .filter(r => r.width > 0 && r.height > 0)
+    .map(r => [r.left, r.top, r.width, r.height]);
+  window.viz.setHitRects(rects);
+}
 function setHover(on) {
   if (on) { clearTimeout(hoverOffTimer); hoverOffTimer = null; }
   if (on === hover) return;
   if (!on) {
     // small delay so moving between the panel and the toolbar does not flicker
-    if (!hoverOffTimer) hoverOffTimer = setTimeout(() => { hoverOffTimer = null; hover = false; body.classList.remove('hover'); window.viz.setIgnore(true); }, 350);
+    if (!hoverOffTimer) hoverOffTimer = setTimeout(() => { hoverOffTimer = null; hover = false; flag(root, 'data-hover', false); reportHits(); }, 350);
     return;
   }
   hover = true;
-  body.classList.add('hover');
-  window.viz.setIgnore(false);
+  flag(root, 'data-hover', true);
+  reportHits();
 }
-document.addEventListener('mousemove', e => setHover(!!e.target.closest('.hit')));
-document.addEventListener('mouseleave', () => setHover(false));
+window.viz.onHover(setHover);
+new ResizeObserver(() => { sizeCanvas(); reportHits(); }).observe(root);
 
-const panel = $('panel');
-panel.addEventListener('pointerdown', e => {
+$('panel').addEventListener('pointerdown', e => {
   // controls, the progress bar and the volume are clicks, not drags
   if (e.button !== 0 || e.target.closest('button, #progress, #vol')) return;
-  panel.setPointerCapture(e.pointerId);
   window.viz.dragStart();
 });
-const endDrag = () => window.viz.dragEnd();
-panel.addEventListener('pointerup', endDrag);
-panel.addEventListener('pointercancel', endDrag);
 document.addEventListener('contextmenu', e => { e.preventDefault(); window.viz.menu(); });
 
 $('toolbar').addEventListener('click', e => {
@@ -177,7 +231,7 @@ $('toolbar').addEventListener('click', e => {
   if (!b) return;
   if (b.dataset.mode) window.viz.update({ mode: b.dataset.mode });
   else if (b.id === 'btn-theme') window.viz.update({ theme: cycle(themeOrder(), settings.theme) });
-  else if (b.id === 'btn-layout') window.viz.update({ layout: cycle(LAYOUT_ORDER, settings.layout) });
+  else if (b.id === 'btn-layout') window.viz.update({ layout: cycle(layoutOrder(), settings.layout) });
   else if (b.id === 'btn-settings') window.viz.openSettings();
 });
 
@@ -189,7 +243,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') Player.seekBy(-5);
   // e.code, not e.key: the shortcuts must also work with the Ukrainian layout on
   else if (e.code === 'KeyT') window.viz.update({ theme: cycle(themeOrder(), settings.theme) });
-  else if (e.code === 'KeyL') window.viz.update({ layout: cycle(LAYOUT_ORDER, settings.layout) });
+  else if (e.code === 'KeyL') window.viz.update({ layout: cycle(layoutOrder(), settings.layout) });
   else if (e.code === 'KeyP') act('list');
   else if (e.code === 'KeyS') window.viz.openSettings();
 });
@@ -207,14 +261,14 @@ function frame(t) {
   if (settings.layout === 'orb' && Player.track && Player.duration) Draw.progressArc(vctx, w, h, Player.time / Player.duration, theme);
   spin += 0.01 + audio.level * 0.06;
   Cover.render(coverCanvas, theme, spin);
-  Playlist.drawEq(theme);
+  Playlist.drawEq();
 
   if (audio.source !== lastSource) { lastSource = audio.source; renderTrack(); }
 
   if (t - lastText > 120) {
     lastText = t;
     const silent = !audio.ready || audio.db < -60;
-    body.classList.toggle('silent', silent);
+    flag(root, 'data-silent', silent);
     $('db').textContent = audio.ready ? (silent ? 'тиша' : audio.db.toFixed(1) + ' dB') : '—';
     if (Player.track) {
       const d = Player.duration, c = Player.time, f = d ? c / d : 0;
@@ -224,19 +278,15 @@ function frame(t) {
       $('t-end').textContent = settings.layout === 'card' ? '-' + fmt(d - c) : fmt(d);
     }
     // a system-capture error only matters while system audio is what we show
-    const err = audio.source === 'system' ? audio.error : null;
+    const err = audio.source === 'system' ? audio.error || settings.audioError || null : null;
     if (err !== shownError) {
       shownError = err;
-      let el = $('error');
-      if (!el && shownError) { el = document.createElement('div'); el.id = 'error'; body.appendChild(el); }
-      if (el) { el.textContent = shownError || ''; el.style.display = shownError ? 'block' : 'none'; }
+      $('error').textContent = err ? 'звук не захопився: ' + err : '';
+      $('error').hidden = !err;
     }
   }
 }
 
 window.viz.onSettings(applySettings);
-addEventListener('resize', sizeCanvas);
-sizeCanvas();
 renderTrack();
-audio.startSystem();
 requestAnimationFrame(frame);

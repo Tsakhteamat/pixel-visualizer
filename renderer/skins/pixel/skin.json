@@ -1,0 +1,18 @@
+{
+  "apiVersion": 1,
+  "id": "pixel",
+  "name": "Pixel",
+  "author": "Tsakhteamat",
+  "version": "1.0.0",
+  "license": "MIT",
+  "formats": {
+    "widget": {
+      "layouts": {
+        "pill":  { "width": 580, "height": 160, "playlist": { "grow": "up", "size": 440 } },
+        "orb":   { "width": 380, "height": 380, "playlist": { "grow": "side", "size": 350 } },
+        "card":  { "width": 330, "height": 490, "playlist": { "grow": "side", "size": 350 } },
+        "strip": { "width": 1300, "height": 160, "screenWidth": 0.68, "playlist": { "grow": "up", "size": 440 } }
+      }
+    }
+  }
+}

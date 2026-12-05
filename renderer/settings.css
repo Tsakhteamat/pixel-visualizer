@@ -8,8 +8,8 @@ body { background: var(--void); color: var(--text); font: 400 12px var(--mono);
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 
 #bar { position: absolute; left: 0; right: 0; top: 0; height: 34px; display: flex; align-items: center; justify-content: space-between;
-       padding: 0 10px 0 12px; background: var(--accent); color: var(--void); font: 700 13px var(--ui); -webkit-app-region: drag; }
-#close { -webkit-app-region: no-drag; width: 22px; height: 22px; display: grid; place-items: center; background: var(--void); color: var(--chip); font-size: 11px; }
+       padding: 0 10px 0 12px; background: var(--accent); color: var(--void); font: 700 13px var(--ui); cursor: default; }
+#close { width: 22px; height: 22px; display: grid; place-items: center; background: var(--void); color: var(--chip); font-size: 11px; }
 #close:hover { color: var(--text); }
 
 #tabs { position: absolute; left: 0; top: 34px; bottom: 0; width: 150px; border-right: 2px dashed var(--dim); padding: 12px 8px; display: flex; flex-direction: column; gap: 4px; }

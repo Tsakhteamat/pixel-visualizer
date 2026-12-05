@@ -10,9 +10,10 @@ const Playlist = (() => {
   const sep = p => p.split(/[\\/]/).filter(Boolean);
   const stripExt = n => n.replace(/\.[^.]+$/, '');
 
-  function el(tag, cls, text) {
+  // part is the skin contract name (data-part), see docs/skins.md
+  function el(tag, part, text) {
     const e = document.createElement(tag);
-    if (cls) e.className = cls;
+    if (part) e.dataset.part = part;
     if (text != null) e.textContent = text;
     return e;
   }
@@ -61,21 +62,23 @@ const Playlist = (() => {
     });
 
     if (listing.dir !== listing.root) {
-      const up = el('div', 'row dir');
-      up.append(el('span', 'n', '◂'), el('span', 'nm', '..'));
+      const up = el('div', 'row');
+      up.dataset.dir = '';
+      up.append(el('span', 'row-number', '◂'), el('span', 'row-name', '..'));
       up.onclick = () => open(parts[parts.length - 2][1]);
       rows.append(up);
     }
     for (const d of listing.dirs) {
-      const r = el('div', 'row dir');
-      r.append(el('span', 'n', '▸'), el('span', 'nm', d.name), el('span', 'd', d.count || ''));
+      const r = el('div', 'row');
+      r.dataset.dir = '';
+      r.append(el('span', 'row-number', '▸'), el('span', 'row-name', d.name), el('span', 'row-duration', d.count || ''));
       r.onclick = () => open(d.path);
       rows.append(r);
     }
     listing.files.forEach((f, i) => {
       const r = el('div', 'row');
       r.dataset.path = f.path;
-      r.append(el('span', 'n', String(i + 1).padStart(2, '0')), el('span', 'nm', stripExt(f.name)), el('span', 'd', ''));
+      r.append(el('span', 'row-number', String(i + 1).padStart(2, '0')), el('span', 'row-name', stripExt(f.name)), el('span', 'row-duration', ''));
       r.onclick = () => Player.playList(listing.files, i);
       rows.append(r);
     });
@@ -89,8 +92,8 @@ const Playlist = (() => {
     try {
       const ds = await window.viz.durations(listing.files.map(f => f.path));
       if (id !== loadId) return;
-      const fileRows = rows.querySelectorAll('.row[data-path]');
-      ds.forEach((d, i) => { if (fileRows[i]) fileRows[i].querySelector('.d').textContent = fmt(d); });
+      const fileRows = rows.querySelectorAll('[data-path]');
+      ds.forEach((d, i) => { if (fileRows[i]) fileRows[i].querySelector('[data-part="row-duration"]').textContent = fmt(d); });
       const total = ds.reduce((a, d) => a + (d || 0), 0);
       info.textContent = `${listing.files.length} тр. · ${fmt(total)}`;
     } catch (e) { console.warn('durations failed:', e.message); }
@@ -100,22 +103,23 @@ const Playlist = (() => {
   let eq = null;
   function markCurrent() {
     const cur = Player.track?.path;
-    rows.querySelectorAll('.row[data-path]').forEach((r, i) => {
+    rows.querySelectorAll('[data-path]').forEach((r, i) => {
       const on = r.dataset.path === cur;
-      r.classList.toggle('cur', on);
-      const n = r.querySelector('.n');
+      r.toggleAttribute('data-current', on);
+      const n = r.querySelector('[data-part="row-number"]');
       if (on && !n.querySelector('canvas')) {
-        eq = document.createElement('canvas'); eq.width = 7; eq.height = 7; eq.className = 'eq';
+        eq = el('canvas', 'row-eq'); eq.width = 7; eq.height = 7;
         n.replaceChildren(eq);
       } else if (!on && n.querySelector('canvas')) n.textContent = String(i + 1).padStart(2, '0');
     });
   }
 
-  function drawEq(T) {
+  // the skin colors the equalizer through the canvas' CSS color
+  function drawEq() {
     if (!eq || !eq.isConnected) return;
     const x = eq.getContext('2d');
     x.clearRect(0, 0, 7, 7);
-    x.fillStyle = T.void;
+    x.fillStyle = getComputedStyle(eq).color;
     [0, 2, 4, 6].forEach((col, k) => {
       const h = Player.playing ? 1 + Math.round(audio.bands[k * 10] * 6) : 1;
       x.fillRect(col, 7 - h, 1, h);

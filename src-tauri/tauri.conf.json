@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Pixel Visualizer",
+  "version": "0.2.0",
+  "identifier": "dev.tsakhteamat.pixelvisualizer",
+  "build": { "frontendDist": "../renderer" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' http://skin.localhost; font-src 'self' data: http://skin.localhost; img-src 'self' data: http://skin.localhost; media-src http://asset.localhost; connect-src ipc: http://ipc.localhost",
+      "assetProtocol": { "enable": true, "scope": [] }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "shortDescription": "Pixel-art music visualizer widget",
+    "copyright": "MIT"
+  }
+}

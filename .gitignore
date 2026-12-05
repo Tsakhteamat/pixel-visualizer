@@ -2,3 +2,6 @@ node_modules/
 dist/
 out/
 *.log
+src-tauri/target/
+spike-tauri/
+src-tauri/gen/schemas/

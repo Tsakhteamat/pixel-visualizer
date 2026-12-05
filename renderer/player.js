@@ -1,12 +1,10 @@
-// Built-in player: an <audio> element driven by a queue. While it plays, the visualizer
-// analyses it directly; on pause/stop the source falls back to system audio.
+// Built-in player: an <audio> element driven by a queue. The visualizer hears it through system audio
+// (loopback) like any other app; while it plays the widget presents it as the source.
 const Player = (() => {
   const el = document.getElementById('player');
   const queue = createQueue();
   const listeners = new Set();
   let meta = null, loadId = 0, errorsInRow = 0;
-
-  audio.attachPlayer(el);
 
   const emit = () => listeners.forEach(fn => fn());
 
@@ -26,7 +24,6 @@ const Player = (() => {
 
   function play() {
     if (!queue.current()) return false;
-    audio.resume();
     el.play().catch(e => console.warn('play failed:', e.message));
     return true;
   }

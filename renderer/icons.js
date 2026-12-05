@@ -23,9 +23,9 @@ const Icons = (() => {
     bits.forEach((row, y) => [...row].forEach((b, i) => { if (b === '1') x.fillRect(i, y, 1, 1); }));
   }
 
-  // big buttons sit on the accent color, so their icon uses the dark color
-  function paintAll(T) {
-    document.querySelectorAll('[data-i]').forEach(el => paint(el, el.classList.contains('big') ? T.void : T.chip));
+  // the icon takes the button's text color, so a skin colors icons with plain `color`
+  function paintAll() {
+    document.querySelectorAll('[data-i]').forEach(el => paint(el, getComputedStyle(el).color));
   }
 
   return { paintAll };

@@ -2,62 +2,66 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src data:; img-src data:; media-src file:; script-src 'self'">
 <title>Pixel Visualizer</title>
 <link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="base.css">
+<!-- the skin's stylesheet; app.js points it at the chosen skin -->
+<link rel="stylesheet" id="skin-css">
 </head>
-<body class="layout-pill no-track">
-  <div id="toolbar" class="hit">
-    <button data-mode="bars">BARS</button>
-    <button data-mode="ring">RING</button>
-    <button data-mode="wave">WAVE</button>
-    <button data-mode="particles">PART</button>
-    <button id="btn-theme" title="Тема (T)">◐</button>
-    <button id="btn-layout" title="Вигляд (L)">▣</button>
-    <button id="btn-settings" title="Налаштування (S)">⚙</button>
+<!-- markup contract for skins: docs/skins.md (data-part = stable, ids and classes = internal) -->
+<body data-part="root" data-format="widget">
+  <div id="toolbar" class="hit" data-part="toolbar">
+    <button data-part="btn-mode" data-mode="bars">BARS</button>
+    <button data-part="btn-mode" data-mode="ring">RING</button>
+    <button data-part="btn-mode" data-mode="wave">WAVE</button>
+    <button data-part="btn-mode" data-mode="particles">PART</button>
+    <button id="btn-theme" data-part="btn-theme" title="Тема (T)">◐</button>
+    <button id="btn-layout" data-part="btn-layout" title="Вигляд (L)">▣</button>
+    <button id="btn-settings" data-part="btn-settings" title="Налаштування (S)">⚙</button>
   </div>
 
-  <div id="panel" class="hit">
-    <canvas id="viz"></canvas>
-    <div id="tag">SYS_OUT // LIVE <i id="tag-mode">BARS</i></div>
-    <div id="block">
-      <canvas id="cover" width="28" height="28"></canvas>
-      <div id="meta">
-        <span id="src" class="src">SYS</span>
-        <div id="title">SYSTEM AUDIO</div>
-        <div id="sub"><span id="artist"></span><span id="db">—</span></div>
+  <div id="panel" class="hit" data-part="panel">
+    <canvas id="viz" data-part="viz"></canvas>
+    <div id="tag" data-part="tag">SYS_OUT // LIVE <i id="tag-mode" data-part="tag-mode">BARS</i></div>
+    <div id="block" data-part="block">
+      <canvas id="cover" data-part="cover" width="28" height="28"></canvas>
+      <div id="meta" data-part="meta">
+        <span id="src" data-part="source">SYS</span>
+        <div id="title" data-part="title">SYSTEM AUDIO</div>
+        <div id="sub" data-part="sub"><span id="artist" data-part="artist"></span><span id="db" data-part="level">—</span></div>
       </div>
-      <div id="controls">
-        <button class="btn" data-act="shuffle" data-i="shuffle" title="Перемішувати"></button>
-        <button class="btn" data-act="prev" data-i="prev" title="Попередній"></button>
-        <button class="btn big" data-act="toggle" data-i="play" title="Грати / пауза (пробіл)"></button>
-        <button class="btn" data-act="next" data-i="next" title="Наступний"></button>
-        <button class="btn" data-act="repeat" data-i="repeat" title="Повтор"></button>
-        <button class="btn list" data-act="list" data-i="list" title="Плейлист"></button>
+      <div id="controls" data-part="controls">
+        <button data-part="btn-shuffle" data-act="shuffle" data-i="shuffle" title="Перемішувати"></button>
+        <button data-part="btn-prev" data-act="prev" data-i="prev" title="Попередній"></button>
+        <button data-part="btn-play" data-act="toggle" data-i="play" title="Грати / пауза (пробіл)"></button>
+        <button data-part="btn-next" data-act="next" data-i="next" title="Наступний"></button>
+        <button data-part="btn-repeat" data-act="repeat" data-i="repeat" title="Повтор"></button>
+        <button data-part="btn-playlist" data-act="list" data-i="list" title="Плейлист"></button>
       </div>
-      <div id="progress"><i id="prog-fill"></i><b id="prog-knob"></b></div>
-      <div id="time"><span id="t-cur">0:00</span><span id="t-end">0:00</span></div>
-      <div id="vol" title="Гучність (коліщатко миші)"></div>
+      <div id="progress" data-part="progress"><i id="prog-fill" data-part="progress-fill"></i><b id="prog-knob" data-part="progress-knob"></b></div>
+      <div id="time" data-part="time"><span id="t-cur" data-part="time-current">0:00</span><span id="t-end" data-part="time-total">0:00</span></div>
+      <div id="vol" data-part="volume" title="Гучність (коліщатко миші)"></div>
     </div>
   </div>
 
-  <div id="playlist" class="hit">
-    <div id="crumbs"></div>
-    <div id="rows"></div>
-    <div id="pl-foot">
-      <span id="pl-info"></span>
-      <div class="ctrls">
-        <button class="txt" data-act="playall" title="Грати всю папку з підпапками">▶ ВСЕ</button>
-        <button class="btn" data-act="shuffle" data-i="shuffle" title="Перемішувати"></button>
-        <button class="btn" data-act="repeat" data-i="repeat" title="Повтор"></button>
-        <button class="btn" data-act="folder" data-i="folder" title="Інша папка з музикою"></button>
+  <div id="playlist" class="hit" data-part="playlist">
+    <div id="crumbs" data-part="crumbs"></div>
+    <div id="rows" data-part="rows"></div>
+    <div id="pl-foot" data-part="playlist-foot">
+      <span id="pl-info" data-part="playlist-info"></span>
+      <div data-part="playlist-controls">
+        <button data-part="btn-playall" data-act="playall" title="Грати всю папку з підпапками">▶ ВСЕ</button>
+        <button data-part="btn-shuffle" data-act="shuffle" data-i="shuffle" title="Перемішувати"></button>
+        <button data-part="btn-repeat" data-act="repeat" data-i="repeat" title="Повтор"></button>
+        <button data-part="btn-folder" data-act="folder" data-i="folder" title="Інша папка з музикою"></button>
       </div>
     </div>
   </div>
 
+  <div id="error" data-part="error" hidden></div>
   <audio id="player" preload="auto"></audio>
 
+  <script src="bridge.js"></script>
   <script src="themes.js"></script>
   <script src="beat.js"></script>
   <script src="queue.js"></script>

@@ -1,21 +1,19 @@
 {
   "name": "pixel-visualizer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Desktop music visualizer widget for system audio",
   "license": "MIT",
-  "main": "main.js",
   "private": true,
   "scripts": {
-    "start": "electron .",
+    "start": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri",
     "test": "node --test tests/"
   },
   "devDependencies": {
-    "electron": "^45.5.0"
-  },
-  "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/pixelify-sans": "^5.3.0",
     "@fontsource/silkscreen": "^5.3.0",
-    "music-metadata": "^13.0.3"
+    "@tauri-apps/cli": "^2"
   }
 }

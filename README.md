@@ -4,10 +4,11 @@
 
 ## Запуск
 
-- `start.vbs` — подвійний клік, без консолі.
-- або `npm start` (з консоллю, для налагодження).
+Програма на [Tauri 2](https://tauri.app) (Rust + WebView2). Для збирання потрібні Rust і Visual Studio Build Tools (C++).
 
-Перший раз: `npm install`.
+- `npm install` — перший раз.
+- `npm start` — запуск у режимі розробки.
+- `npm run build` — інсталятор `.exe` у `src-tauri\target\release\bundle\nsis\`.
 
 ## Керування
 
@@ -39,16 +40,24 @@
 - Медіаклавіші працюють, лише поки грає плеєр (щоб не забирати їх у Spotify/браузера).
 - Клавіші: `Пробіл` пауза, `←`/`→` ±5 с, `P` плейлист.
 
-Тести: `npm test`.
+Тести: `npm test` (JS) і `cargo test` у `src-tauri`.
 
-Налаштування й позиції зберігаються в `%APPDATA%\pixel-visualizer\settings.json`.
+Налаштування й позиції зберігаються в `%APPDATA%\dev.tsakhteamat.pixelvisualizer\settings.json`. При першому запуску налаштування старої Electron-версії переносяться самі.
+
+## Скіни
+
+Вигляд віджета задає скін: CSS, картинки й шрифти, без JavaScript. Контракт для авторів — `docs/skins.md`.
+Вбудований скін — `renderer/skins/pixel`, свої кладуться в `%APPDATA%\dev.tsakhteamat.pixelvisualizer\skins\<id>\`.
 
 ## Як влаштовано
 
-- `main.js` — прозоре вікно без рамки, трей, захоплення звуку через WASAPI loopback (`setDisplayMediaRequestHandler`).
-- `renderer/audio.js` — аналіз: 96 лог-смуг, хвиля, детектор бочки, рівень у dB, автопідсилення.
+- `src-tauri/src/main.rs` — вікна, трей, пропускання кліків, протокол `skin://`, медіаклавіші, команди для сторінок.
+- `src-tauri/src/audio.rs` — системний звук через WASAPI loopback (cpal) і FFT: 96 лог-смуг, хвиля, низи.
+- `src-tauri/src/music.rs`, `settings.rs`, `skins.rs` — тека з музикою й теги, налаштування, скіни.
+- `renderer/bridge.js` — API `window.viz` для сторінок поверх Tauri.
+- `renderer/audio.js` — автопідсилення, згладжування, детектор бочки, рівень у dB.
 - `renderer/draw.js` — піксельне малювання режимів під кожен вигляд.
-- `renderer/fonts.css` — шрифти вбудовані (генерує `node tools/make-fonts.js`), бо з `file://` вони не вантажились.
+- `renderer/fonts.css` — шрифти вбудовані (генерує `node tools/make-fonts.js`), щоб не залежати від шляхів.
 
 ## Ліцензія
 
