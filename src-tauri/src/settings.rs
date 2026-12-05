@@ -53,6 +53,8 @@ pub struct Settings {
     pub sensitivity: f64,
     pub kick: f64,
     pub smoothing: f64,
+    /// which other player (SMTC app id) the widget follows; empty = whichever plays
+    pub media_source: String,
 }
 
 impl Default for Settings {
@@ -80,6 +82,7 @@ impl Default for Settings {
             sensitivity: 1.0,
             kick: 1.0,
             smoothing: 0.5,
+            media_source: String::new(),
         }
     }
 }
@@ -143,6 +146,10 @@ pub fn clean_patch(patch: &Value) -> Map<String, Value> {
         if let Some(v) = p.get(key).and_then(Value::as_f64).filter(|v| (min..=max).contains(v)) {
             clean.insert(key.into(), Value::from(v));
         }
+    }
+    // an app id from Windows (AUMID or exe path); only its shape can be checked
+    if let Some(v) = p.get("mediaSource").and_then(Value::as_str).filter(|v| v.len() <= 260 && !v.chars().any(char::is_control)) {
+        clean.insert("mediaSource".into(), Value::from(v));
     }
     match p.get("customTheme") {
         Some(Value::Null) => {
@@ -250,6 +257,14 @@ mod tests {
         assert_eq!(s.positions.len(), 1);
         assert_eq!(s.positions["pixel/orb"], Pos { x: 1, y: 2 });
         assert_eq!(s.music_root.as_deref(), Some("D:\\music"));
+    }
+
+    #[test]
+    fn media_source_is_an_app_id() {
+        assert_eq!(clean_patch(&json!({ "mediaSource": "Spotify.exe" }))["mediaSource"], "Spotify.exe");
+        assert_eq!(clean_patch(&json!({ "mediaSource": "" }))["mediaSource"], "");
+        assert!(clean_patch(&json!({ "mediaSource": "a\nb" })).is_empty());
+        assert!(clean_patch(&json!({ "mediaSource": "x".repeat(300) })).is_empty());
     }
 
     #[test]

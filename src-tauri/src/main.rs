@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+mod media;
 mod music;
 mod settings;
 mod skins;
@@ -31,6 +32,10 @@ struct Shared {
     dirty: AtomicBool,
     /// why system audio could not be captured, shown on the widget
     audio_error: Mutex<Option<String>>,
+    /// other players (SMTC): commands go to the media thread, which reports back what is open and playing
+    media_tx: Mutex<std::sync::mpsc::Sender<media::Cmd>>,
+    media_sessions: Mutex<Vec<media::SessionInfo>>,
+    media_now: Mutex<Option<media::NowPlaying>>,
 }
 
 type St<'a> = State<'a, Arc<Shared>>;
@@ -358,6 +363,13 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let themes: Vec<_> = THEME_NAMES.iter().filter(|(id, _)| *id != "custom" || s.custom_theme.is_some()).copied().collect();
     let layouts: Vec<(String, String)> = skin.formats.widget.layouts.keys().map(|k| (k.clone(), k.to_uppercase())).collect();
     let skin_list: Vec<(String, String)> = skins::all(&sh.data_dir).into_iter().map(|m| (m.id, m.name)).collect();
+    // other players: "auto" follows whichever plays; a pinned app stays listed while it is closed
+    let mut sources = vec![("auto".to_string(), "Авто (те, що грає)".to_string())];
+    sources.extend(sh.media_sessions.lock().unwrap().iter().map(|x| (x.id.clone(), x.name.clone())));
+    if !s.media_source.is_empty() && !sources.iter().any(|(id, _)| *id == s.media_source) {
+        sources.push((s.media_source.clone(), format!("{} (закрито)", media::friendly_name(&s.media_source))));
+    }
+    let source_cur = if s.media_source.is_empty() { "auto" } else { s.media_source.as_str() };
     let visible = widget(app).and_then(|w| w.is_visible().ok()).unwrap_or(true);
     Menu::with_items(
         app,
@@ -366,6 +378,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &item("settings", "Налаштування…")?,
             &sep()?,
             &player,
+            &sub("Джерело", &radio("src", &sources, source_cur)?)?,
             &sub("Режим", &radio("mode", &owned(&MODE_NAMES), &s.mode)?)?,
             &sub("Вигляд", &radio("layout", &layouts, &s.layout)?)?,
             &sub("Тема", &radio("theme", &owned(&themes), &s.theme)?)?,
@@ -408,6 +421,7 @@ fn on_menu(app: &AppHandle, id: &str) {
         Some(("p", "folder")) => choose_root(app),
         Some(("p", action)) => player_cmd(app, action),
         Some(("repeat", v)) => patch(json!({ "repeat": v })),
+        Some(("src", v)) => patch(json!({ "mediaSource": if v == "auto" { "" } else { v } })),
         Some((key @ ("mode" | "layout" | "theme" | "skin"), v)) => patch(json!({ key: v })),
         _ => match id {
             "settings" => open_settings(app),
@@ -541,6 +555,26 @@ fn choose_root_cmd(app: AppHandle) {
     choose_root(&app);
 }
 
+/// what another player plays right now (the page asks once at start, then follows "media" events)
+#[tauri::command]
+fn media_now(sh: St) -> Option<media::NowPlaying> {
+    sh.media_now.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn media_cmd(sh: St, action: String, value: Option<f64>) -> Result<(), String> {
+    let num = || value.filter(|v| v.is_finite()).ok_or("value needed");
+    let cmd = match action.as_str() {
+        "toggle" => media::Cmd::Toggle,
+        "next" => media::Cmd::Next,
+        "prev" => media::Cmd::Prev,
+        "seek" => media::Cmd::Seek(num()?),
+        "volume" => media::Cmd::Volume(num()?),
+        _ => return Err("unknown action".into()),
+    };
+    sh.media_tx.lock().unwrap().send(cmd).map_err(|_| "media controls unavailable".into())
+}
+
 #[tauri::command]
 async fn music_list(sh: St<'_>, dir: Option<String>) -> Result<Value, String> {
     let Some(root) = sh.settings.lock().unwrap().music_root.clone() else { return Ok(json!({ "root": null })) };
@@ -621,7 +655,8 @@ fn main() {
         .register_uri_scheme_protocol("skin", |ctx, req| skin_response(ctx.app_handle(), req.uri().path()))
         .invoke_handler(tauri::generate_handler![
             get_view, update_settings, ready, set_hit_rects, player_playing, show_menu, open_settings_cmd, close_settings,
-            reset_position_cmd, set_login_cmd, choose_root_cmd, music_list, music_collect, music_meta, music_durations
+            reset_position_cmd, set_login_cmd, choose_root_cmd, music_list, music_collect, music_meta, music_durations,
+            media_now, media_cmd
         ])
         .on_menu_event(|app, ev| on_menu(app, ev.id().as_ref()))
         .setup(|app| {
@@ -633,6 +668,7 @@ fn main() {
             if let Some(root) = &s.music_root {
                 let _ = app.asset_protocol_scope().allow_directory(root, true);
             }
+            let (media_tx, media_rx) = std::sync::mpsc::channel();
             app.manage(Arc::new(Shared {
                 settings: Mutex::new(Settings { skin: skin.id.clone(), ..s }),
                 skin: Mutex::new(skin),
@@ -642,6 +678,9 @@ fn main() {
                 playing: AtomicBool::new(false),
                 dirty: AtomicBool::new(true),
                 audio_error: Mutex::new(None),
+                media_tx: Mutex::new(media_tx),
+                media_sessions: Mutex::new(vec![]),
+                media_now: Mutex::new(None),
             }));
 
             let win = WebviewWindowBuilder::new(app, "widget", WebviewUrl::App("index.html".into()))
@@ -689,6 +728,22 @@ fn main() {
                     *handle.state::<Arc<Shared>>().audio_error.lock().unwrap() = Some(e);
                 }
             }
+            let h = handle.clone();
+            std::thread::spawn(move || {
+                let state = || h.state::<Arc<Shared>>();
+                media::run(
+                    media_rx,
+                    || state().settings.lock().unwrap().media_source.clone(),
+                    |list| {
+                        *state().media_sessions.lock().unwrap() = list;
+                        rebuild_tray(&h);
+                    },
+                    |now| {
+                        *state().media_now.lock().unwrap() = now.clone();
+                        let _ = h.emit_to("widget", "media", now);
+                    },
+                )
+            });
             let h = handle.clone();
             std::thread::spawn(move || hover_loop(h));
             std::thread::spawn(move || saver_loop(handle));

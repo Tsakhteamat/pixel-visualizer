@@ -127,11 +127,41 @@ function renderVolume() {
       return s;
     }));
   }
-  [...box.children].forEach((s, i) => flag(s, 'data-off', (i + 1) / VOL_STEPS > settings.volume + 0.001));
+  const v = currentVolume();
+  // no level known (another app without a mixer entry): all steps off
+  [...box.children].forEach((s, i) => flag(s, 'data-off', v == null || (i + 1) / VOL_STEPS > v + 0.001));
 }
+
+// ---------- what is shown: own player, another app's player (SMTC) or system audio ----------
+let media = null, showing = 'system', lastActive = 'player';
+const external = () => showing === 'external';
+const currentVolume = () => (external() ? media.volume : settings.volume);
+function setVolume(v) {
+  if (!external()) return window.viz.update({ volume: v });
+  if (media.volume == null) return;
+  media.volume = v; // shown at once; the next report from the backend confirms it
+  window.viz.mediaCmd('volume', v);
+  renderVolume();
+}
+window.viz.onMedia(m => { media = m; renderTrack(); });
 
 // ---------- player -> UI ----------
 function renderTrack() {
+  ({ shown: showing, last: lastActive } = pickSource({ playerTrack: !!Player.track, playerPlaying: Player.playing, media, last: lastActive }));
+  renderVolume();
+  if (external()) {
+    flag(root, 'data-has-track', true);
+    flag(root, 'data-playing', media.playing);
+    root.dataset.source = 'external';
+    $('src').textContent = (media.playing ? '▶ ' : 'II ') + media.app;
+    $('title').textContent = media.title || media.app;
+    $('artist').textContent = [media.artist, settings.layout === 'card' ? media.album : null].filter(Boolean).join(' · ') || ' ';
+    Cover.setImage(media.cover || null);
+    document.querySelectorAll('[data-act="toggle"]').forEach(b => { b.dataset.i = media.playing ? 'pause' : 'play'; });
+    Icons.paintAll();
+    Playlist.markCurrent();
+    return;
+  }
   const t = Player.track, m = Player.meta, fromPlayer = audio.source === 'player';
   flag(root, 'data-has-track', t);
   flag(root, 'data-playing', Player.playing);
@@ -156,11 +186,12 @@ Player.onChange(renderTrack);
 function act(name) {
   switch (name) {
     case 'toggle':
+      if (external()) { window.viz.mediaCmd('toggle'); break; }
       // nothing queued yet: play the folder the browser shows (or the whole library)
       if (!Player.toggle()) Playlist.loaded ? Playlist.playAll() : Playlist.open(settings.browseDir || settings.musicRoot).then(Playlist.playAll);
       break;
-    case 'next': Player.next(); break;
-    case 'prev': Player.prev(); break;
+    case 'next': external() ? window.viz.mediaCmd('next') : Player.next(); break;
+    case 'prev': external() ? window.viz.mediaCmd('prev') : Player.prev(); break;
     case 'shuffle': window.viz.update({ shuffle: !settings.shuffle }); break;
     case 'repeat': window.viz.update({ repeat: cycle(REPEAT_ORDER, settings.repeat) }); break;
     case 'list': window.viz.update({ playlistOpen: !settings.playlistOpen }); break;
@@ -179,17 +210,24 @@ document.addEventListener('mousedown', e => { if (e.target.closest('button')) e.
 
 $('progress').addEventListener('pointerdown', e => {
   const r = e.currentTarget.getBoundingClientRect();
-  Player.seek((e.clientX - r.left) / r.width);
+  const f = (e.clientX - r.left) / r.width;
+  if (!external()) Player.seek(f);
+  else if (media.canSeek && media.duration) seekMedia(f * media.duration);
 });
+function seekMedia(sec) {
+  media.position = sec; media.updatedAt = Date.now(); // move the bar now, the player catches up
+  window.viz.mediaCmd('seek', sec);
+}
 $('vol').addEventListener('pointerdown', e => {
   const v = Number(e.target.dataset.v);
-  if (v) window.viz.update({ volume: v });
+  if (v) setVolume(v);
 });
-// mouse wheel over the widget = volume, in every layout
+// mouse wheel over the widget = volume (of whatever is shown), in every layout
 $('panel').addEventListener('wheel', e => {
   e.preventDefault();
-  const v = Math.round(Math.max(0, Math.min(1, settings.volume + (e.deltaY < 0 ? 0.05 : -0.05))) * 100) / 100;
-  window.viz.update({ volume: v });
+  const cur = currentVolume();
+  if (cur == null) return;
+  setVolume(Math.round(Math.max(0, Math.min(1, cur + (e.deltaY < 0 ? 0.05 : -0.05))) * 100) / 100);
 }, { passive: false });
 
 // ---------- input: hover / click-through, drag, menu, toolbar, keys ----------
@@ -239,8 +277,11 @@ document.addEventListener('keydown', e => {
   const n = Number(e.key);
   if (n >= 1 && n <= 4) window.viz.update({ mode: MODE_ORDER[n - 1] });
   else if (e.key === ' ') { e.preventDefault(); act('toggle'); }
-  else if (e.key === 'ArrowRight') Player.seekBy(5);
-  else if (e.key === 'ArrowLeft') Player.seekBy(-5);
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const step = e.key === 'ArrowRight' ? 5 : -5;
+    if (!external()) Player.seekBy(step);
+    else if (media.canSeek) seekMedia(Math.max(0, mediaTime(media, Date.now()) + step));
+  }
   // e.code, not e.key: the shortcuts must also work with the Ukrainian layout on
   else if (e.code === 'KeyT') window.viz.update({ theme: cycle(themeOrder(), settings.theme) });
   else if (e.code === 'KeyL') window.viz.update({ layout: cycle(layoutOrder(), settings.layout) });
@@ -258,7 +299,10 @@ function frame(t) {
   audio.tick(t);
   const w = vizCanvas.width, h = vizCanvas.height;
   Draw.draw(vctx, w, h, settings.mode, settings.layout, theme, t);
-  if (settings.layout === 'orb' && Player.track && Player.duration) Draw.progressArc(vctx, w, h, Player.time / Player.duration, theme);
+  const ext = external();
+  const dur = ext ? media.duration : Player.track ? Player.duration : 0;
+  const cur = ext ? mediaTime(media, Date.now()) : Player.time;
+  if (settings.layout === 'orb' && dur) Draw.progressArc(vctx, w, h, cur / dur, theme);
   spin += 0.01 + audio.level * 0.06;
   Cover.render(coverCanvas, theme, spin);
   Playlist.drawEq();
@@ -270,8 +314,8 @@ function frame(t) {
     const silent = !audio.ready || audio.db < -60;
     flag(root, 'data-silent', silent);
     $('db').textContent = audio.ready ? (silent ? 'тиша' : audio.db.toFixed(1) + ' dB') : '—';
-    if (Player.track) {
-      const d = Player.duration, c = Player.time, f = d ? c / d : 0;
+    if (ext || Player.track) {
+      const d = dur, c = cur, f = d ? c / d : 0;
       $('prog-fill').style.width = f * 100 + '%';
       $('prog-knob').style.left = `calc(${f * 100}% - 4px)`;
       $('t-cur').textContent = fmt(c);

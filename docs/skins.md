@@ -88,7 +88,7 @@ my-skin/
 |---|---|
 | `data-format` | `widget` (поки що лише він) |
 | `data-layout` | назва вигляду з `skin.json` |
-| `data-source` | `player`, `system` (далі — `external`: Spotify, браузер через SMTC) |
+| `data-source` | `player` (свій плеєр грає), `external` (інший плеєр через SMTC: Spotify, браузер…), `system` (решта) |
 | `data-playing` | є, коли щось грає |
 | `data-has-track` | є, коли відомий трек |
 | `data-silent` | є, коли тиша |

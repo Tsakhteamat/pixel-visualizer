@@ -35,5 +35,12 @@
     meta: file => invoke('music_meta', { file }),
     durations: files => invoke('music_durations', { files }),
     chooseRoot: () => invoke('choose_root_cmd'),
+
+    // other players through Windows media controls (SMTC)
+    onMedia(cb) {
+      on('media', cb);
+      invoke('media_now').then(cb);
+    },
+    mediaCmd: (action, value) => invoke('media_cmd', { action, value: value ?? null }),
   };
 })();
