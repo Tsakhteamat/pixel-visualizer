@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, session, desktopCapturer, screen, ipcMain, nativeImage, dialog, globalShortcut } = require('electron');
+const { app, BrowserWindow, Tray, Menu, session, screen, ipcMain, nativeImage, dialog, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const music = require('./music');
@@ -294,11 +294,11 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     settings = loadSettings();
 
-    // getDisplayMedia in the renderer -> grab the primary screen with WASAPI loopback audio, no picker
-    session.defaultSession.setDisplayMediaRequestHandler((_req, callback) => {
-      desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } })
-        .then(sources => callback({ video: sources[0], audio: 'loopback' }))
-        .catch(err => { console.error('capture source failed:', err); callback({}); });
+    // getDisplayMedia in the renderer -> WASAPI loopback (system audio), no picker.
+    // Chromium insists on a video track; using the widget's own frame as the "video" avoids starting
+    // a full-screen capture, which froze the desktop for a moment on launch
+    session.defaultSession.setDisplayMediaRequestHandler((req, callback) => {
+      callback({ video: req.frame, audio: 'loopback' });
     });
 
     setupIpc();
