@@ -86,7 +86,9 @@ button[data-off] { opacity: .45; }
 [data-layout="orb"] [data-part="time"] { width: 120px; margin-top: 4px; }
 
 /* ---------- CARD: 330x490 window (+350 right) ---------- */
-[data-layout="card"] [data-part="toolbar"] { left: 22px; top: 22px; }
+/* the card is narrow: tighter buttons so the whole toolbar (with ⚙) fits inside it */
+[data-layout="card"] [data-part="toolbar"] { left: 20px; top: 22px; gap: 3px; }
+[data-layout="card"] [data-part="toolbar"] button { padding: 3px 6px; }
 [data-layout="card"] [data-part="panel"] { left: 10px; top: 10px; width: 310px; height: 470px; overflow: hidden;
   background: var(--c-panel); border: 3px solid var(--c-accent-2); box-shadow: 0 0 0 3px var(--c-bg) inset; }
 [data-layout="card"] [data-part="viz"] { left: 0; top: 0; width: 304px; height: 186px; }
