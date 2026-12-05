@@ -9,8 +9,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 #bar { position: absolute; left: 0; right: 0; top: 0; height: 34px; display: flex; align-items: center; justify-content: space-between;
        padding: 0 10px 0 12px; background: var(--accent); color: var(--void); font: 700 13px var(--ui); cursor: default; }
-#close { width: 22px; height: 22px; display: grid; place-items: center; background: var(--void); color: var(--chip); font-size: 11px; }
-#close:hover { color: var(--text); }
+#win-btns { display: flex; gap: 4px; }
+#min, #close { width: 22px; height: 22px; display: grid; place-items: center; background: var(--void); color: var(--chip); font-size: 11px; }
+#min:hover, #close:hover { color: var(--text); }
 
 #tabs { position: absolute; left: 0; top: 34px; bottom: 0; width: 150px; border-right: 2px dashed var(--dim); padding: 12px 8px; display: flex; flex-direction: column; gap: 4px; }
 #tabs button { text-align: left; font: 700 12px var(--ui); color: var(--chip); padding: 8px 10px; }

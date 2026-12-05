@@ -298,6 +298,7 @@ window.viz.onSettings(s => {
 
 document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => { tab = b.dataset.tab; closePicker(); render(); }; });
 $('close').onclick = () => window.viz.closeSettings();
+$('min').onclick = () => window.viz.minimizeSettings();
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') picker.hidden ? window.viz.closeSettings() : closePicker();
 });

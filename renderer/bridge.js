@@ -24,6 +24,7 @@
 
     // settings window
     closeSettings: () => invoke('close_settings'),
+    minimizeSettings: () => T.window.getCurrentWindow().minimize(),
     resetPosition: () => invoke('reset_position_cmd'),
     setLogin: on => invoke('set_login_cmd', { on }),
 

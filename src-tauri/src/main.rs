@@ -273,11 +273,11 @@ fn open_settings(app: &AppHandle) {
             .title("Налаштування — Pixel Visualizer")
             .additional_browser_args(BROWSER_ARGS)
             .inner_size(680.0, 500.0)
+            // can be stretched from the edges, but not made smaller than the layout needs
+            .min_inner_size(680.0, 500.0)
             .decorations(false)
-            .resizable(false)
+            .resizable(true)
             .maximizable(false)
-            // the widget floats on top, so this window has to as well or it can end up underneath
-            .always_on_top(true)
             .center()
             .build();
         if let Err(e) = built {
