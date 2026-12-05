@@ -5,6 +5,8 @@ const layoutOrder = () => Object.keys(settings.skinInfo?.formats.widget.layouts 
 const BAR_GEOMETRY = { thin: { stride: 2, w: 1 }, wide: { stride: 5, w: 4 } };
 const REPEAT_ORDER = ['all', 'one', 'off'];
 const COVER_PIXELS = { pill: 28, orb: 16, card: 22, strip: 24 };
+// real cover art gets this many times more pixels than the vinyl, so the picture stays recognizable
+const COVER_DETAIL = 2;
 const MODE_TAG = { bars: 'BARS', ring: 'RING', wave: 'WAVE', particles: 'PART' };
 const VOL_STEPS = 8;
 // theme palette key -> the CSS variable skins use (docs/skins.md)
@@ -81,7 +83,6 @@ function applySettings(s) {
   document.querySelectorAll('[data-part="btn-mode"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === s.mode));
   $('tag-mode').textContent = MODE_TAG[s.mode];
 
-  coverCanvas.width = coverCanvas.height = COVER_PIXELS[s.layout] || 24;
   Player.setVolume(s.volume);
   Player.setShuffle(!!s.shuffle);
   Player.setRepeat(s.repeat);
@@ -304,6 +305,8 @@ function frame(t) {
   const cur = ext ? mediaTime(media, Date.now()) : Player.time;
   if (settings.layout === 'orb' && dur) Draw.progressArc(vctx, w, h, cur / dur, theme);
   spin += 0.01 + audio.level * 0.06;
+  const coverSize = (COVER_PIXELS[settings.layout] || 24) * (Cover.has() ? COVER_DETAIL : 1);
+  if (coverCanvas.width !== coverSize) coverCanvas.width = coverCanvas.height = coverSize;
   Cover.render(coverCanvas, theme, spin);
   Playlist.drawEq();
 
